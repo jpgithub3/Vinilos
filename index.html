@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vinilos">
+<title>Mis vinilos</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#1c2b4a;--ink:#f4efe4;--soft:#b9c0d0;--kraft:#d6ab6c}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow-x:hidden}
+header{display:flex;gap:8px;align-items:center;padding:12px 16px}
+h1{font-size:1.5rem;margin-right:auto}
+button,.btn,input{font:inherit;color:var(--ink);background:none;border:1px solid var(--soft);border-radius:6px;padding:7px 12px}
+a{color:var(--kraft)}
+#stage{position:relative;height:min(78vw,60dvh);perspective:900px;touch-action:pan-y;margin-top:4dvh}
+.item{position:absolute;left:50%;top:50%;width:min(60vw,46dvh);aspect-ratio:1;margin:calc(min(60vw,46dvh)/-2) 0 0 calc(min(60vw,46dvh)/-2);transition:transform .35s,opacity .35s;background:#0d1527;box-shadow:0 18px 30px #0007;display:grid;place-items:center;text-align:center;padding:0;border:0;border-radius:2px;overflow:hidden}
+.item img,.face img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+#cap,#msg{text-align:center;padding:12px 20px}
+#msg{color:var(--soft)}
+#detail{display:none;padding:0 16px 24px;gap:20px;grid-template-columns:1fr 1fr}
+#flip{aspect-ratio:1;perspective:1000px;border:0;padding:0;width:100%;position:sticky;top:12px}
+#inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .6s}
+#flip.on #inner{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#0d1527;display:grid;place-items:center}
+.face+.face{transform:rotateY(180deg)}
+li{list-style:none;display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff22}
+li span:nth-child(2){flex:1}
+@media(orientation:portrait){#detail{grid-template-columns:1fr}#flip{position:relative;top:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>Mis vinilos</h1>
+<button id="back" hidden>Volver</button>
+<label class="btn">Abrir lista<input id="file" type="file" accept=".xlsx,.xls,.csv,.numbers" hidden></label>
+</header>
+<main id="home">
+<div id="stage"></div>
+<div id="cap"></div>
+<p id="msg">Cargando tu colección…</p>
+</main>
+<section id="detail">
+<button id="flip" aria-label="Girar portada y contraportada"><div id="inner"><div class="face" id="front"></div><div class="face" id="rear"></div></div></button>
+<div id="info"></div>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const MINE=[["Amy Winehouse","Back to black"],["Beatles","Abbey Road"],["Bjork","Post"],["Black Sabbath","Paranoid"],["Bowie","Legacy (the best of)"],["Bunbury","Greta Garbo"],["Carros de Fuego","BSO"],["Cold Play","Parachutes"],["Creedence Clearwater Revival","Chronicle"],["Depeche Mode","Exciter"],["Depeche Mode","Music for the masses"],["Depeche Mode","Violator"],["El Niño Gusano","El efecto lupa"],["El Último de la Fila","Como la cabeza al sombrero"],["El Último de la Fila","Nuevo pequeño catálogo de seres y estares"],["Elton John","Canciones de oro"],["Eric Clapton","NO COVER: Just one night"],["Eurythmics","Greatest hits"],["Fabian Roelandt","Pieces of me"],["Frank Sinatra","40 canciones"],["Gabinete Caligari","Camino Soria"],["Garbage","Version 2.0"],["Grease","BSO"],["Heroes del Silencio","El espíritu del vino"],["Heroes del Silencio","El mar no cesa"],["Janis Joplin","Pearl"],["John Barry","Memorias de África OST"],["La Década Prodigiosa","Los años 80 por ..."],["Led Zeppelin","I"],["Led Zeppelin","IV"],["Lana del Rey","Born to die"],["Linkin Park","Meteora"],["Lions in Love","Lions in love"],["Living Color","Vivid"],["Lloyd Cole and the Commotions","Mainstream"],["Los Planetas","Super 8"],["Madonna","True Blue"],["Mecano","Mecano"],["Mecano","Entre el cielo y el suelo"],["Memorias de Africa","BSO"],["Michael Jackson","Thriller"],["Michael Nyman","And do they do. Zoo caprices"],["Michael Nyman","The cook the thief the wife and his lover"],["Michael Nyman","The Kiss and other movements"],["Midnight Oil","Blue sky mining"],["Midnight Oil","Diesel and dust"],["Mike Olfield","Islands"],["Muse","Absolution"],["Muse","Will of the people - zootrope"],["Música sin fronteras","Vol. 1"],["Nirvana","Nevermind"],["Olivia Rodrigo","Guts"],["Olivia Rodrigo","Sour"],["Olivia Rodrigo","You seem pretty sad for a girl so in love"],["Pearl Jam","Ten"],["Piratas","Ultrasónica"],["Pixies","Doolittle"],["Portishead","Dummy"],["Pretenders","II"],["Pulp","Different class"],["Queen","A kind of magic"],["Radio Futura","Radio Futura"],["Radio Futura","Veneno en la piel"],["Red Hot Chili Peppers","Californication"],["Red Hot Chili Peppers","Blood Sugar Sex Magic"],["Regaliz","Buenas noches señor monstruo"],["Rick Astley","MAXY: Take me to your heart"],["Sade","Diamond life"],["Shirley Bassey","Live at Carnegie hall"],["Simple Minds","Once upon a time"],["Sinead O’Connor","I don’t want what I haven’t got"],["Tahures Zurdos","Nieve negra"],["Tanita Tikaram","Ancient heart"],["Taylor Swift","Reputation"],["The Cardigans","Gran turismo"],["The Cure","Disintegration"],["The Cure","Kiss me, kiss me, kiss me"],["The Cure","Songs of a lost World"],["The Cure","The head on the door"],["The Cure","Three imaginary boys"],["The Cure","Wish"],["The Doors","The doors"],["The Killers","Hot Fuss"],["The Rolling Stones","Beggars Banquet"],["The Smashing Pumpkins","Mellon collie and Infinite sadness"],["The Smashing Pumpkins","Siamese dreams"],["The Smiths","The queen is dead"],["The Stone Roses","The Stone Roses"],["The Sugar Cubes","Life’s too good"],["Transmission Vamp","Velveteen"],["U2","Boy"],["U2","October"],["U2","Rattle and Hum"],["U2","The Joshua tree"],["U2","Under a blood red sky"],["Vangelis","Chariots of Fire OST"],["Wim Mertens","After virtue"],["Wim Mertens","Educes me"],["Wim Mertens","A man of no fortune & with a name to come"]].map(([artist,title])=>({artist,title,year:'',id:''}));
+let records=load('records',MINE),cache=load('cache2',{}),pos=0,open=-1;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const keyOf=r=>[r.artist,r.title,r.id].join('|');
+
+let chain=Promise.resolve();
+function mb(path,params){
+  const job=chain.then(async()=>{
+    const res=await fetch(`https://musicbrainz.org/ws/2/${path}?${new URLSearchParams({...params,fmt:'json'})}`);
+    await new Promise(ok=>setTimeout(ok,1100));
+    if(!res.ok)throw Error('MusicBrainz está ocupado. Prueba en un momento.');
+    return res.json();
+  });
+  chain=job.catch(()=>{});
+  return job;
+}
+function names(r){
+  const fix={'Cold Play':'Coldplay','Living Color':'Living Colour','Mike Olfield':'Mike Oldfield','Transmission Vamp':'Transvision Vamp','The Sugar Cubes':'The Sugarcubes','Bowie':'David Bowie','Beatles':'The Beatles'};
+  let artist=fix[r.artist]||r.artist,title=r.title.replace(/^(NO COVER|MAXY):\s*/i,'');
+  if(title=='BSO'){title=artist;artist=''}
+  return{artist,title};
+}
+const pending={};
+function find(r){
+  const k=keyOf(r);
+  if(cache[k])return Promise.resolve(cache[k]);
+  return pending[k]??=(async()=>{
+    const{artist,title}=names(r),q=t=>'"'+t.replace(/["\\]/g,' ')+'"';
+    const s=await mb('release-group',{query:'releasegroup:'+q(title)+(artist?' AND artist:'+q(artist):''),limit:1});
+    const rg=s['release-groups']?.[0]?.id;
+    cache[k]={rg,thumb:rg?`https://coverartarchive.org/release-group/${rg}/front-250`:''};save('cache2',cache);
+    return cache[k];
+  })().finally(()=>delete pending[k]);
+}
+async function apple(r){
+  try{
+    const{artist,title}=names(r);
+    const j=await(await fetch('https://itunes.apple.com/search?'+new URLSearchParams({term:artist+' '+title,entity:'album',limit:1,country:'ES'}))).json();
+    return j.results[0]?.artworkUrl100.replace('100x100','600x600')||'';
+  }catch{return''}
+}
+function cover(box,src,r,alt){
+  const img=new Image();img.alt=alt;
+  img.onload=()=>box.replaceChildren(img);
+  img.onerror=async()=>{img.onerror=null;const u=await apple(r);if(u)img.src=u};
+  if(src)img.src=src;else img.onerror();
+}
+function draw(){
+  const st=$('stage');st.innerHTML='';
+  records.forEach((r,i)=>{
+    const b=document.createElement('button');b.className='item';b.dataset.i=i;
+    b.onclick=()=>{if(moved)return;i==pos?show(i):go(i)};
+    st.append(b);
+  });
+  go(Math.min(pos,records.length-1));
+}
+function go(n){
+  if(!records.length)return;
+  pos=Math.max(0,Math.min(records.length-1,n));
+  [...$('stage').children].forEach((b,i)=>{
+    const d=i-pos,a=Math.abs(d),s=Math.sign(d);
+    b.style.display=a>5?'none':'';
+    b.style.transform=`translateX(${d?s*(48+a*17):0}%) translateZ(${d?-160-a*30:60}px) rotateY(${-s*55}deg)`;
+    b.style.zIndex=99-a;b.style.opacity=1-a*.14;
+    if(a<=3)paint(b,records[i]);
+  });
+  const r=records[pos];
+  $('cap').innerHTML=`<b>${esc(r.title)}</b><br>${esc(r.artist)}`;
+  $('msg').textContent=`${pos+1} de ${records.length}. Desliza y toca el disco central.`;
+}
+async function paint(b,r){
+  if(b.dataset.done)return;
+  b.dataset.done=1;b.textContent=r.title;
+  try{const c=await find(r);cover(b,c.thumb,r,r.title)}
+  catch(e){b.dataset.done='';$('msg').textContent=e.message}
+}
+let x0=null,base=0,moved=false;
+$('stage').onpointerdown=e=>{x0=e.clientX;base=pos;moved=false};
+addEventListener('pointermove',e=>{
+  if(x0===null)return;
+  const steps=Math.round((x0-e.clientX)/55);
+  if(steps){moved=true}
+  if(moved&&base+steps!=pos)go(base+steps);
+});
+addEventListener('pointerup',()=>x0=null);
+addEventListener('pointercancel',()=>x0=null);
+
+async function show(i){
+  const r=records[i];open=i;
+  $('home').hidden=true;$('detail').style.display='grid';$('back').hidden=false;
+  $('flip').classList.remove('on');
+  $('front').textContent=r.title;$('rear').textContent='Sin contraportada';
+  const head=`<h2>${esc(r.title)}</h2><p>${esc(r.artist)}</p>`;
+  $('info').innerHTML=head+'<p>Buscando…</p>';
+  try{
+    const c=await find(r);
+    if(open!=i)return;
+    cover($('front'),c.rg?`https://coverartarchive.org/release-group/${c.rg}/front-500`:'',r,'Portada');
+    if(!c.rg)throw Error('No encuentro la ficha de este disco.');
+    if(!c.full){
+      const list=(await mb('release',{'release-group':c.rg,inc:'recordings+media+labels',limit:50})).releases;
+      const score=d=>(d['cover-art-archive']?.back?4:0)+(d.media?.some(m=>/vinyl/i.test(m.format))?2:0)+(d.status=='Official'?1:0);
+      const d=list.sort((a,b)=>score(b)-score(a))[0];
+      c.full={id:d.id,back:d['cover-art-archive']?.back,facts:[d.date?.slice(0,4),d.country,d['label-info']?.[0]?.label?.name].filter(Boolean),
+        tracks:(d.media||[]).flatMap(m=>(m.tracks||[]).map(t=>[t.number,t.title,t.length]))};
+      save('cache2',cache);
+    }
+    if(open!=i)return;
+    const d=c.full;
+    if(d.back){const img=new Image();img.alt='Contraportada';img.onload=()=>{if(open==i)$('rear').replaceChildren(img)};img.src=`https://coverartarchive.org/release/${d.id}/back-500`}
+    const time=ms=>ms?Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0'):'';
+    const tracks=d.tracks.map(([n,t,l])=>`<li><span>${esc(n)}</span><span>${esc(t)} <small>${time(l)}</small></span><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(names(r).artist+' '+t)}" target="_blank" rel="noopener">YouTube</a></li>`).join('');
+    $('info').innerHTML=head+`<p>${esc(d.facts.join(', '))}</p><ul style="padding:0">${tracks}</ul>`;
+  }catch(e){if(open==i)$('info').innerHTML=head+`<p>${esc(e.message)}</p>`}
+}
+$('flip').onclick=()=>$('flip').classList.toggle('on');
+$('back').onclick=()=>{open=-1;$('home').hidden=false;$('detail').style.display='none';$('back').hidden=true};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer());
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    const head=rows[0].map(norm),col=re=>head.findIndex(h=>re.test(h));
+    let a=col(/artista|artist|grupo|interprete|autor/),t=col(/titulo|title|album|disco$|nombre/);
+    const y=col(/^ano$|year/),id=col(/discogs/),has=a>=0&&t>=0;
+    if(!has){a=0;t=1}
+    records=rows.slice(has?1:0).map(x=>({artist:String(x[a]).trim(),title:String(x[t]).trim(),year:y<0?'':x[y],id:id<0?'':String(x[id]).replace(/\D/g,'')})).filter(r=>r.title);
+    if(!records.length)throw 0;
+    save('records',records);pos=0;$('back').onclick();draw();
+  }catch{$('msg').textContent='No encuentro discos. Usa columnas "Artista" y "Título" en la primera hoja.'}
+};
+draw();
+</script>
+</body>
+</html>
