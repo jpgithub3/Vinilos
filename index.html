@@ -31,11 +31,20 @@ li{list-style:none;display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #f
 li span:nth-child(2){flex:1}
 @media(orientation:portrait){#detail{grid-template-columns:1fr}#flip{position:relative;top:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+dialog{margin:auto;width:min(94vw,520px);max-height:88dvh;background:var(--bg);color:var(--ink);border:1px solid var(--soft);border-radius:10px;padding:16px}
+dialog::backdrop{background:#000a}
+dialog input,dialog select,dialog textarea{display:block;width:100%;margin:4px 0 12px;font:inherit;color:var(--ink);background:#0d1527;border:1px solid var(--soft);border-radius:6px;padding:8px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+#grid button{aspect-ratio:1;padding:0;border:3px solid transparent}
+#grid button.sel{border-color:var(--kraft)}
+#grid img{width:100%;height:100%;object-fit:cover}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 </style>
 </head>
 <body>
-<header>
+<header style="flex-wrap:wrap">
 <h1>Mis vinilos</h1>
+<button onclick="edit(true)">Añadir</button>
 <button id="back" hidden>Volver</button>
 <label class="btn">Abrir lista<input id="file" type="file" accept=".xlsx,.xls,.csv,.numbers" hidden></label>
 </header>
@@ -48,6 +57,7 @@ li span:nth-child(2){flex:1}
 <button id="flip" aria-label="Girar portada y contraportada"><div id="inner"><div class="face" id="front"></div><div class="face" id="rear"></div></div></button>
 <div id="info"></div>
 </section>
+<dialog id="dlg"></dialog>
 <script>
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
@@ -126,6 +136,7 @@ function go(n){
 async function paint(b,r){
   if(b.dataset.done)return;
   b.dataset.done=1;b.textContent=r.title;
+  if(r.front)return cover(b,r.front,r,r.title);
   try{const c=await find(r);cover(b,c.thumb,r,r.title)}
   catch(e){b.dataset.done='';$('msg').textContent=e.message}
 }
@@ -145,12 +156,14 @@ async function show(i){
   $('home').hidden=true;$('detail').style.display='grid';$('back').hidden=false;
   $('flip').classList.remove('on');
   $('front').textContent=r.title;$('rear').textContent='Sin contraportada';
-  const head=`<h2>${esc(r.title)}</h2><p>${esc(r.artist)}</p>`;
+  const head=`<h2>${esc(r.title)}</h2><p>${esc(r.artist)}${r.year?', '+esc(r.year):''}</p>${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="row"><button onclick="pick()">Cambiar portada</button><button onclick="edit()">Editar datos</button></div>`;
+  if(r.front)cover($('front'),r.front,r,'Portada');
+  if(r.back)cover($('rear'),r.back,r,'Contraportada');
   $('info').innerHTML=head+'<p>Buscando…</p>';
   try{
     const c=await find(r);
     if(open!=i)return;
-    cover($('front'),c.rg?`https://coverartarchive.org/release-group/${c.rg}/front-500`:'',r,'Portada');
+    if(!r.front)cover($('front'),c.rg?`https://coverartarchive.org/release-group/${c.rg}/front-500`:'',r,'Portada');
     if(!c.rg)throw Error('No encuentro la ficha de este disco.');
     if(!c.full){
       const list=(await mb('release',{'release-group':c.rg,inc:'recordings+media+labels',limit:50})).releases;
@@ -162,7 +175,7 @@ async function show(i){
     }
     if(open!=i)return;
     const d=c.full;
-    if(d.back){const img=new Image();img.alt='Contraportada';img.onload=()=>{if(open==i)$('rear').replaceChildren(img)};img.src=`https://coverartarchive.org/release/${d.id}/back-500`}
+    if(d.back&&!r.back){const img=new Image();img.alt='Contraportada';img.onload=()=>{if(open==i)$('rear').replaceChildren(img)};img.src=`https://coverartarchive.org/release/${d.id}/back-500`}
     const time=ms=>ms?Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0'):'';
     const tracks=d.tracks.map(([n,t,l])=>`<li><span>${esc(n)}</span><span>${esc(t)} <small>${time(l)}</small></span><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(names(r).artist+' '+t)}" target="_blank" rel="noopener">YouTube</a></li>`).join('');
     $('info').innerHTML=head+`<p>${esc(d.facts.join(', '))}</p><ul style="padding:0">${tracks}</ul>`;
@@ -181,9 +194,87 @@ $('file').onchange=async e=>{
     if(!has){a=0;t=1}
     records=rows.slice(has?1:0).map(x=>({artist:String(x[a]).trim(),title:String(x[t]).trim(),year:y<0?'':x[y],id:id<0?'':String(x[id]).replace(/\D/g,'')})).filter(r=>r.title);
     if(!records.length)throw 0;
+    if(load('records',null)&&!confirm('Se sustituirá tu lista y perderás los cambios guardados. ¿Seguir?'))return;
     save('records',records);pos=0;$('back').onclick();draw();
   }catch{$('msg').textContent='No encuentro discos. Usa columnas "Artista" y "Título" en la primera hoja.'}
 };
+function keep(){
+  try{localStorage.setItem('records',JSON.stringify(records));return true}
+  catch{alert('No queda espacio para guardar. Usa una imagen de internet en lugar de una foto.');return false}
+}
+function refresh(r){
+  pos=records.indexOf(r);draw();$('dlg').close();
+  if(open>=0)show(pos);
+}
+function edit(isNew){
+  const r=isNew?{artist:'',title:'',year:'',notes:'',id:''}:records[open],d=$('dlg');
+  const field=(n,l)=>`<label>${l}<input id="f_${n}" value="${esc(r[n])}"></label>`;
+  d.innerHTML=`<h2>${isNew?'Disco nuevo':'Editar disco'}</h2>${field('artist','Artista')}${field('title','Título')}${field('year','Año')}${field('notes','Notas')}<div class="row"><button id="ok">Guardar</button><button id="no">Cancelar</button>${isNew?'':'<button id="del">Borrar disco</button>'}</div>`;
+  d.showModal();
+  $('no').onclick=()=>d.close();
+  $('ok').onclick=()=>{
+    const v={};for(const n of['artist','title','year','notes'])v[n]=$('f_'+n).value.trim();
+    if(!v.artist||!v.title)return alert('Pon el artista y el título.');
+    Object.assign(r,v);
+    if(isNew){records.push(r);records.sort((a,b)=>a.artist.localeCompare(b.artist,'es',{sensitivity:'base'})||a.title.localeCompare(b.title,'es'))}
+    else open=records.indexOf(r);
+    keep();refresh(r);
+  };
+  if(!isNew)$('del').onclick=()=>{
+    if(!confirm('¿Borrar este disco?'))return;
+    records.splice(records.indexOf(r),1);keep();d.close();$('back').onclick();draw();
+    if(!records.length){$('stage').innerHTML='';$('cap').innerHTML=''}
+  };
+}
+function pick(){
+  const r=records[open],d=$('dlg'),n=names(r);let sel=null;
+  d.innerHTML=`<h2>Cambiar imagen</h2><select id="side"><option value="front">Portada</option><option value="back">Contraportada</option></select><input id="term" value="${esc(n.artist+' '+n.title)}"><div class="row"><button id="find">Buscar</button><label class="btn">Foto mía<input id="photo" type="file" accept="image/*" hidden></label></div><p id="st"></p><div id="grid"></div><div class="row"><button id="ok" disabled>Aceptar y guardar</button><button id="no">Cancelar</button></div>`;
+  d.showModal();
+  const add=(thumb,url,rg)=>{
+    const b=document.createElement('button'),img=new Image();
+    img.onerror=()=>b.remove();img.src=thumb;b.append(img);
+    b.onclick=()=>{sel={url,rg};$('grid').querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x==b));$('ok').disabled=false};
+    $('grid').append(b);
+  };
+  const reset=()=>{sel=null;$('ok').disabled=true;$('grid').innerHTML=''};
+  const search=async()=>{
+    reset();$('st').textContent='Buscando…';
+    const side=$('side').value,term=$('term').value.trim();
+    try{
+      if(side=='front'){
+        try{
+          const j=await(await fetch('https://itunes.apple.com/search?'+new URLSearchParams({term,entity:'album',limit:9,country:'ES'}))).json();
+          j.results.forEach(a=>add(a.artworkUrl100,a.artworkUrl100.replace('100x100','600x600')));
+        }catch{}
+        const m=await mb('release-group',{query:term.replace(/[^\p{L}\p{N} ]/gu,' '),limit:9});
+        m['release-groups'].forEach(g=>{const u=`https://coverartarchive.org/release-group/${g.id}/front-`;add(u+'250',u+'500',g.id)});
+      }else{
+        const rg=(await find(r)).rg;
+        if(rg){
+          const m=await mb('release',{'release-group':rg,limit:50});
+          m.releases.filter(x=>x['cover-art-archive']?.back).forEach(x=>{const u=`https://coverartarchive.org/release/${x.id}/back-`;add(u+'250',u+'500')});
+        }
+      }
+      $('st').textContent=$('grid').children.length?'Toca la correcta y acepta.':'No hay resultados. Cambia el texto o usa una foto tuya.';
+    }catch(e){$('st').textContent=e.message}
+  };
+  $('find').onclick=search;
+  $('side').onchange=search;
+  $('no').onclick=()=>d.close();
+  $('photo').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    const bmp=await createImageBitmap(file),k=Math.min(1,600/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');
+    c.width=bmp.width*k;c.height=bmp.height*k;c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const u=c.toDataURL('image/jpeg',.75);reset();add(u,u);$('grid').firstChild.click();
+  };
+  $('ok').onclick=()=>{
+    const side=$('side').value,old=r[side];r[side]=sel.url;
+    if(!keep()){r[side]=old;return}
+    if(sel.rg){cache[keyOf(r)]={rg:sel.rg,thumb:sel.url};save('cache2',cache)}
+    refresh(r);
+  };
+  search();
+}
 draw();
 </script>
 </body>
