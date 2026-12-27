@@ -65,6 +65,7 @@ main,#car{flex:1;min-height:0;display:flex;flex-direction:column}
 <button onclick="edit(true)">Añadir</button>
 <button id="back" hidden>Volver</button>
 <button id="view">Lista</button>
+<button id="export">Guardar copia</button>
 <label class="btn">Abrir lista<input id="file" type="file" accept=".xlsx,.xls,.csv,.numbers" hidden></label>
 </header>
 <main id="home">
@@ -213,7 +214,8 @@ $('file').onchange=async e=>{
     let a=col(/artista|artist|grupo|interprete|autor/),t=col(/titulo|title|album|disco$|nombre/);
     const y=col(/^ano$|year/),id=col(/discogs/),has=a>=0&&t>=0;
     if(!has){a=0;t=1}
-    records=rows.slice(has?1:0).map(x=>({artist:String(x[a]).trim(),title:String(x[t]).trim(),year:y<0?'':x[y],id:id<0?'':String(x[id]).replace(/\D/g,'')})).filter(r=>r.title);
+    const nt=col(/^notas/),join=(x,n)=>head.map((h,i)=>h==n||h.startsWith(n+' ')?x[i]:'').join('');
+    records=rows.slice(has?1:0).map(x=>({notes:nt<0?'':String(x[nt]),front:join(x,'portada'),back:join(x,'contraportada'),artist:String(x[a]).trim(),title:String(x[t]).trim(),year:y<0?'':x[y],id:id<0?'':String(x[id]).replace(/\D/g,'')})).filter(r=>r.title);
     if(!records.length)throw 0;
     if(load('records',null)&&!confirm('Se sustituirá tu lista y perderás los cambios guardados. ¿Seguir?'))return;
     save('records',records);pos=0;$('back').onclick();draw();
@@ -315,6 +317,22 @@ function setView(){
 }
 $('view').onclick=()=>{view=view=='list'?'car':'list';save('view',view);$('back').onclick();setView()};
 $('sort').onchange=()=>{save('sort',$('sort').value);renderList();$('rows').scrollTop=0};
+$('export').onclick=async()=>{
+  const data=records.map(r=>{
+    const row={Artista:r.artist,'Título':r.title,'Año':r.year||'',Notas:r.notes||''};
+    for(const[name,v]of[['Portada',r.front],['Contraportada',r.back]])
+      (v?.match(/[\s\S]{1,32000}/g)||['']).forEach((part,i)=>row[i?name+' '+(i+1):name]=part);
+    return row;
+  });
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Vinilos');
+  const name='VINILOS '+new Date().toLocaleDateString('sv')+'.xlsx';
+  const file=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  if(navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name=='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();
+};
 draw();setView();
 </script>
 </body>
