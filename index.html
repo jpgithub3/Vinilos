@@ -39,6 +39,24 @@ dialog input,dialog select,dialog textarea{display:block;width:100%;margin:4px 0
 #grid button.sel{border-color:var(--kraft)}
 #grid img{width:100%;height:100%;object-fit:cover}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;position:fixed;inset:0;width:100%;height:auto;min-height:0;touch-action:manipulation}
+[hidden]{display:none!important}
+header{flex:none;padding:8px 12px}header h1{font-size:1.25rem}header button,header .btn{font-size:.9rem;padding:6px 9px}
+main,#car{flex:1;min-height:0;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;height:auto;margin:0;overflow:hidden;touch-action:none}
+.item{width:min(60vw,38dvh);height:min(60vw,38dvh);margin:calc(min(60vw,38dvh)/-2) 0 0 calc(min(60vw,38dvh)/-2)}
+#cap,#msg{flex:none;padding:6px 16px;overflow-wrap:anywhere}
+#list{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 12px}
+#sort{font:inherit;color:var(--ink);background:#0d1527;border:1px solid var(--soft);border-radius:6px;padding:8px}
+#rows{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+#rows button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid #ffffff22;border-radius:0;padding:8px 0}
+#rows .th{flex:none;width:52px;height:52px;background:#0d1527;object-fit:cover}
+#rows span{min-width:0;overflow-wrap:anywhere}
+#detail{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0 12px;gap:12px;overflow:hidden}
+#info{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-wrap:anywhere;padding-bottom:16px}
+#flip{position:relative;top:0;align-self:start;justify-self:center;width:min(100%,75dvh)}
+@media(orientation:portrait){#detail{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#flip{width:min(100%,42dvh)}}
 </style>
 </head>
 <body>
@@ -46,11 +64,13 @@ dialog input,dialog select,dialog textarea{display:block;width:100%;margin:4px 0
 <h1>Mis vinilos</h1>
 <button onclick="edit(true)">Añadir</button>
 <button id="back" hidden>Volver</button>
+<button id="view">Lista</button>
 <label class="btn">Abrir lista<input id="file" type="file" accept=".xlsx,.xls,.csv,.numbers" hidden></label>
 </header>
 <main id="home">
-<div id="stage"></div>
-<div id="cap"></div>
+<div id="car"><div id="stage"></div>
+<div id="cap"></div></div>
+<div id="list" hidden><select id="sort" aria-label="Ordenar"><option value="artist">Ordenar por artista</option><option value="title">Ordenar por título</option></select><div id="rows"></div></div>
 <p id="msg">Cargando tu colección…</p>
 </main>
 <section id="detail">
@@ -118,6 +138,7 @@ function draw(){
     st.append(b);
   });
   go(Math.min(pos,records.length-1));
+  if(!$('list').hidden)renderList();
 }
 function go(n){
   if(!records.length)return;
@@ -275,7 +296,26 @@ function pick(){
   };
   search();
 }
-draw();
+let view=load('view','car');
+$('sort').value=load('sort','artist');
+function renderList(){
+  const by=$('sort').value,other=by=='artist'?'title':'artist',cmp=(a,b,k)=>a[k].localeCompare(b[k],'es',{sensitivity:'base'});
+  $('rows').replaceChildren(...[...records].sort((a,b)=>cmp(a,b,by)||cmp(a,b,other)).map(r=>{
+    const b=document.createElement('button'),src=r.front||cache[keyOf(r)]?.thumb;
+    b.innerHTML=(src?`<img class="th" loading="lazy" src="${esc(src)}" alt="">`:'<i class="th"></i>')+`<span><b>${esc(r[by])}</b><br>${esc(r[other])}</span>`;
+    const img=b.querySelector('img');if(img)img.onerror=()=>img.style.visibility='hidden';
+    b.onclick=()=>{pos=records.indexOf(r);go(pos);show(pos)};
+    return b;
+  }));
+}
+function setView(){
+  $('car').hidden=$('msg').hidden=view=='list';$('list').hidden=view!='list';
+  $('view').textContent=view=='list'?'Carrusel':'Lista';
+  if(view=='list')renderList();
+}
+$('view').onclick=()=>{view=view=='list'?'car':'list';save('view',view);$('back').onclick();setView()};
+$('sort').onchange=()=>{save('sort',$('sort').value);renderList();$('rows').scrollTop=0};
+draw();setView();
 </script>
 </body>
 </html>
